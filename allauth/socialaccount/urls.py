@@ -10,6 +10,7 @@ urlpatterns = [
         name="socialaccount_login_cancelled",
     ),
     path("login/error/", views.login_error, name="socialaccount_login_error"),
+    path("login/merge/", views.merge_confirmation, name="socialaccount_merge"),
     path("signup/", views.signup, name="socialaccount_signup"),
     path("", views.connections, name="socialaccount_connections"),
 ]

@@ -41,6 +41,41 @@ following adapter methods:
   - ``get_connect_redirect_url(self, request, socialaccount)``
 
 
+Merging social accounts
+-----------------------
+
+Social account merging addresses the situation where one person signs in with
+multiple social accounts, resulting in multiple local accounts. When
+``SOCIALACCOUNT_MERGE_ACCOUNTS`` is enabled, the following adapter methods are
+used:
+
+- ``get_social_account_merge_identities(request, sociallogin)`` returns
+  provider-verified evidence used to find a matching local account. By default
+  this contains verified email addresses, a verified phone number, and the
+  currently authenticated provider identity.
+- ``get_social_account_merge_candidates(request, sociallogin, identities)``
+  resolves those identities to local users.
+- ``get_social_account_merge_target(request, sociallogin, candidates)``
+  selects the account to keep when multiple candidates match.
+- ``get_social_account_merge_conflicts(request, sociallogin, target_user,
+  users_to_merge)`` returns conflicting profile information. Any conflict puts
+  the login on the ``socialaccount_merge`` confirmation page.
+- ``get_social_account_merge_plan(request, sociallogin)`` combines the steps
+  above into a plan whose decision is ``none``, ``merge``, or ``confirm``.
+- ``merge_social_accounts(request, sociallogin, target_user, users_to_merge)``
+  performs the merge. The default implementation moves email addresses,
+  social accounts, tokens, MFA authenticators, and user sessions, then deletes
+  the duplicate local account.
+- ``merge_social_account_user_data(request, source_user, target_user,
+  sociallogin)`` is invoked inside the merge transaction for project-specific
+  related data that allauth cannot know about.
+
+Existing adapters that only override established methods such as
+``pre_social_login``, ``populate_user``, or ``save_user`` continue to work.
+The new methods all have defaults on ``DefaultSocialAccountAdapter`` and are
+only consulted when merging is enabled.
+
+
 Customizing providers
 ---------------------
 

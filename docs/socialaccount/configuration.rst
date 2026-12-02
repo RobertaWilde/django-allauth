@@ -46,6 +46,20 @@ Available settings:
   login would still be possible when using ``True``, but not in case of
   ``False``.
 
+``SOCIALACCOUNT_MERGE_ACCOUNTS`` (default: ``None``)
+  Enables detection and merging of social logins with existing local accounts.
+  Only provider-verified identities are considered: verified email addresses,
+  verified phone numbers, and an already connected provider identity. A
+  non-conflicting, unambiguous match is merged automatically. If profile
+  information conflicts, or more than one local account matches, the user is
+  redirected to a confirmation page. Conflicting accounts are never merged
+  without that explicit confirmation.
+
+  When unset (``None``), the behaviour follows
+  ``SOCIALACCOUNT_EMAIL_AUTHENTICATION`` for backwards compatibility. In other
+  words, merging remains disabled unless email authentication is enabled
+  globally or for the provider.
+
 ``SOCIALACCOUNT_EMAIL_VERIFICATION`` (default: ``ACCOUNT_EMAIL_VERIFICATION``)
   As ``ACCOUNT_EMAIL_VERIFICATION``, but for social accounts.
 

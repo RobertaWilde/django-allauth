@@ -4,6 +4,7 @@ from http import HTTPStatus
 from typing import Any
 
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
 from django.http import (
     HttpRequest,
     HttpResponse,
@@ -18,8 +19,16 @@ from django.views.generic.edit import FormView
 from allauth.account.internal.decorators import login_not_required
 from allauth.account.internal.templatekit import get_entrance_context_data
 from allauth.core.internal.httpkit import authenticated_user
-from allauth.socialaccount.forms import DisconnectForm, SignupForm
+from allauth.socialaccount.forms import (
+    DisconnectForm,
+    MergeConfirmationForm,
+    SignupForm,
+)
 from allauth.socialaccount.internal import flows
+from allauth.socialaccount.internal.flows.merge import (
+    clear_pending_merge,
+    get_pending_merge,
+)
 from allauth.socialaccount.models import SocialAccount, SocialLogin
 
 from ..account import app_settings as account_settings
@@ -84,6 +93,59 @@ class SignupView(
 
 
 signup = SignupView.as_view()
+
+
+@method_decorator(login_not_required, name="dispatch")
+class MergeConfirmationView(FormView):
+    template_name = (
+        f"socialaccount/merge_confirmation.{account_settings.TEMPLATE_EXTENSION}"
+    )
+    form_class = MergeConfirmationForm
+    sociallogin: SocialLogin
+
+    def dispatch(
+        self, request: HttpRequest, *args: Any, **kwargs: Any
+    ) -> HttpResponseBase:
+        sociallogin = get_pending_merge(request)
+        if sociallogin is None:
+            return HttpResponseRedirect(reverse("account_login"))
+        self.sociallogin = sociallogin
+        self.merge_plan = get_adapter(request).get_social_account_merge_plan(
+            request, sociallogin
+        )
+        if self.merge_plan.target_user is None:
+            clear_pending_merge(request)
+            return HttpResponseRedirect(reverse("account_login"))
+        return super().dispatch(request, *args, **kwargs)
+
+    def get_context_data(self, **kwargs) -> dict:
+        ret = super().get_context_data(**kwargs)
+        ret.update(get_entrance_context_data(self.request))
+        ret.update(
+            {
+                "account": self.sociallogin.account,
+                "merge_plan": self.merge_plan,
+                "target_user": self.merge_plan.target_user,
+            }
+        )
+        return ret
+
+    def form_valid(self, form) -> HttpResponse:
+        if self.request.POST.get("cancel"):
+            clear_pending_merge(self.request)
+            return HttpResponseRedirect(reverse("account_login"))
+        self.sociallogin.state["merge_confirmed"] = True
+        try:
+            response = flows.login.complete_login(self.request, self.sociallogin)
+        except ValidationError as e:
+            self.sociallogin.state.pop("merge_confirmed", None)
+            form.add_error(None, e)
+            return self.form_invalid(form)
+        clear_pending_merge(self.request)
+        return response
+
+
+merge_confirmation = MergeConfirmationView.as_view()
 
 
 @method_decorator(login_not_required, name="dispatch")

@@ -95,6 +95,10 @@ class DefaultSocialAccountAdapter(BaseAdapter):
         "connected_other": _(
             "The third-party account is already connected to a different account."
         ),
+        "merge_conflict": _(
+            "This social account matches an existing account, but the account"
+            " information conflicts. Please confirm the merge."
+        ),
     }
 
     def pre_social_login(self, request: HttpRequest, sociallogin: SocialLogin) -> None:
@@ -412,6 +416,126 @@ class DefaultSocialAccountAdapter(BaseAdapter):
             if users:
                 return users[0], email
         return None
+
+    def is_social_account_merge_allowed(
+        self, request: HttpRequest, sociallogin: SocialLogin
+    ) -> bool:
+        """
+        Returns whether social account merging is enabled for this login.
+
+        ``SOCIALACCOUNT_MERGE_ACCOUNTS`` takes precedence. When it is not
+        configured, email authentication remains the backwards compatible
+        opt-in. Providers can therefore enable merging per provider by using
+        ``EMAIL_AUTHENTICATION`` in their provider settings.
+        """
+        configured = app_settings.MERGE_ACCOUNTS
+        if configured is not None:
+            return configured
+        if app_settings.EMAIL_AUTHENTICATION:
+            return True
+        if sociallogin.provider.get_settings().get("EMAIL_AUTHENTICATION", False):
+            return True
+        for email_address in sociallogin.email_addresses:
+            if email_address.verified and self.can_authenticate_by_email(
+                sociallogin, email_address.email
+            ):
+                return True
+        return False
+
+    def get_social_account_merge_identities(
+        self, request: HttpRequest, sociallogin: SocialLogin
+    ) -> list:
+        """
+        Returns provider-verified identities used to find an existing local
+        account. Override this method to add project-specific verified
+        identities.
+        """
+        from allauth.socialaccount.internal.flows.merge import (
+            get_default_merge_identities,
+        )
+
+        return get_default_merge_identities(sociallogin)
+
+    def get_social_account_merge_candidates(
+        self, request: HttpRequest, sociallogin: SocialLogin, identities
+    ) -> list:
+        """
+        Returns local users matching the provider-verified identities.
+        """
+        from allauth.socialaccount.internal.flows.merge import (
+            get_default_merge_candidates,
+        )
+
+        return get_default_merge_candidates(sociallogin, identities)
+
+    def get_social_account_merge_target(
+        self, request: HttpRequest, sociallogin: SocialLogin, candidates
+    ):
+        """
+        Chooses the account to keep when multiple candidates were found.
+        """
+        from allauth.socialaccount.internal.flows.merge import (
+            get_default_merge_target,
+        )
+
+        return get_default_merge_target(candidates)
+
+    def get_social_account_merge_conflicts(
+        self,
+        request: HttpRequest,
+        sociallogin: SocialLogin,
+        target_user,
+        users_to_merge,
+    ) -> list:
+        """
+        Returns account information that conflicts between the target account
+        and the account(s) being merged. Any conflict forces manual
+        confirmation.
+        """
+        from allauth.socialaccount.internal.flows.merge import (
+            get_default_merge_conflicts,
+        )
+
+        return get_default_merge_conflicts(
+            sociallogin, target_user, tuple(users_to_merge)
+        )
+
+    def get_social_account_merge_plan(
+        self, request: HttpRequest, sociallogin: SocialLogin
+    ):
+        """
+        Returns the merge plan for this login. Override this method to take
+        full control over merge detection for a project.
+        """
+        from allauth.socialaccount.internal.flows.merge import build_merge_plan
+
+        return build_merge_plan(request, sociallogin, adapter=self)
+
+    def merge_social_accounts(
+        self,
+        request: HttpRequest,
+        sociallogin: SocialLogin,
+        target_user,
+        users_to_merge,
+    ) -> None:
+        """
+        Performs the actual account merge. The default implementation moves
+        allauth account data and invokes
+        :meth:`merge_social_account_user_data` for project-specific data.
+        """
+        from allauth.socialaccount.internal.flows.merge import merge_social_accounts
+
+        merge_social_accounts(request, sociallogin, target_user, tuple(users_to_merge))
+
+    def merge_social_account_user_data(
+        self, request: HttpRequest, source_user, target_user, sociallogin: SocialLogin
+    ) -> None:
+        """
+        Hook for moving project-specific user data from ``source_user`` to
+        ``target_user``. It is called inside the merge transaction, right
+        before the source account is deleted.
+        """
+        pass
 
     def generate_state_param(self, state: dict) -> str:
         """

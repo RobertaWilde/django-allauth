@@ -128,6 +128,18 @@ class AppSettings:
         return self._setting("EMAIL_AUTHENTICATION_AUTO_CONNECT", False)
 
     @property
+    def MERGE_ACCOUNTS(self) -> bool | None:
+        """Controls whether social logins are allowed to merge with an
+        existing local account using provider-verified identities.
+
+        When not explicitly configured, this follows
+        ``EMAIL_AUTHENTICATION`` for backwards compatibility. Conflicting or
+        ambiguous matches are always sent to the merge confirmation view and
+        are never merged automatically.
+        """
+        return self._setting("MERGE_ACCOUNTS", None)
+
+    @property
     def ADAPTER(self) -> str:
         return self._setting(
             "ADAPTER",

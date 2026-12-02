@@ -1,0 +1,61 @@
+{% extends "socialaccount/base_entrance.html" %}
+{% load i18n %}
+{% load allauth %}
+{% block head_title %}
+    {% trans "Confirm Account Merge" %}
+{% endblock head_title %}
+{% block content %}
+    {% element h1 %}
+        {% trans "Confirm Account Merge" %}
+    {% endelement %}
+    {% element p %}
+        {% blocktrans with provider_name=account.get_provider.name %}Your {{ provider_name }} account matches an existing account, but some account information is conflicting. Please review the details below before merging.{% endblocktrans %}
+    {% endelement %}
+    {% element p %}
+        {% trans "Account that will be kept:" %} {{ target_user }}
+    {% endelement %}
+    {% if merge_plan.conflicts %}
+        {% element table %}
+            {% slot %}
+                <thead>
+                    <tr>
+                        <th>{% trans "Field" %}</th>
+                        <th>{% trans "Existing account" %}</th>
+                        <th>{% trans "Incoming account" %}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for conflict in merge_plan.conflicts %}
+                        <tr>
+                            <td>{{ conflict.field }}</td>
+                            <td>{{ conflict.existing }}</td>
+                            <td>{{ conflict.incoming }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            {% endslot %}
+        {% endelement %}
+    {% else %}
+        {% element p %}
+            {% blocktrans count counter=merge_plan.candidate_count %}Multiple local accounts match this social login. Confirmation is required to merge them.{% plural %}Multiple local accounts match this social login. Confirmation is required to merge them.{% endblocktrans %}
+        {% endelement %}
+    {% endif %}
+    {% url 'socialaccount_merge' as action_url %}
+    {% element form form=form method="post" action=action_url %}
+        {% slot body %}
+            {% csrf_token %}
+        {% endslot %}
+        {% slot actions %}
+            {% element button type="submit" tags="prominent" %}
+                {% trans "Merge Accounts" %}
+            {% endelement %}
+        {% endslot %}
+    {% endelement %}
+    <form method="post" action="{{ action_url }}">
+        {% csrf_token %}
+        <input type="hidden" name="cancel" value="1" />
+        {% element button type="submit" tags="outline" %}
+            {% trans "Cancel" %}
+        {% endelement %}
+    </form>
+{% endblock content %}

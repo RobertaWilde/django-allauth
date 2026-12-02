@@ -41,6 +41,10 @@ class SignupForm(BaseSignupForm):
             )
 
 
+class MergeConfirmationForm(forms.Form):
+    pass
+
+
 class DisconnectForm(forms.Form):
     account = forms.ModelChoiceField(
         queryset=SocialAccount.objects.none(),

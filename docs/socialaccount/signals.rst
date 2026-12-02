@@ -26,3 +26,8 @@ hook to them for your own needs.
 - ``allauth.socialaccount.signals.social_account_removed(request, socialaccount)``
     Sent after a user disconnects a social account from their local
     account.
+
+- ``allauth.socialaccount.signals.social_account_merged(request, sociallogin, source_user, target_user)``
+    Sent after a duplicate local account was merged into the account that is
+    kept. ``source_user`` is the account that was merged and deleted,
+    ``target_user`` is the account that remains.

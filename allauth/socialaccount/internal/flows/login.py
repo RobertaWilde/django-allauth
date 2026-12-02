@@ -11,6 +11,7 @@ from allauth.socialaccount import app_settings, signals
 from allauth.socialaccount.adapter import get_adapter
 from allauth.socialaccount.internal import statekit
 from allauth.socialaccount.internal.flows.connect import connect, do_connect
+from allauth.socialaccount.internal.flows.merge import process_social_login
 from allauth.socialaccount.internal.flows.signup import (
     clear_pending_signup,
     process_signup,
@@ -34,9 +35,11 @@ def _login(request: HttpRequest, sociallogin: SocialLogin):
 
 def pre_social_login(request: HttpRequest, sociallogin: SocialLogin) -> None:
     clear_pending_signup(request)
-    assert not sociallogin.is_existing  # nosec
-    sociallogin.lookup()
-    get_adapter().pre_social_login(request, sociallogin)
+    if not sociallogin.state.get("merge_confirmed"):
+        assert not sociallogin.is_existing  # nosec
+        sociallogin.lookup()
+        get_adapter().pre_social_login(request, sociallogin)
+    process_social_login(request, sociallogin)
     signals.pre_social_login.send(
         sender=SocialLogin, request=request, sociallogin=sociallogin
     )

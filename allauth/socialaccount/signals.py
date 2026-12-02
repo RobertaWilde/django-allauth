@@ -30,3 +30,11 @@ social_account_updated = Signal()
 # - request: HttpRequest
 # - socialaccount: SocialAccount
 social_account_removed = Signal()
+
+# Emitted after two local accounts were merged into one account.
+# Arguments:
+# - request: HttpRequest
+# - sociallogin: SocialLogin
+# - source_user: the user that was merged into the target and deleted
+# - target_user: the user that was kept
+social_account_merged = Signal()
