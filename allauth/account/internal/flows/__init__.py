@@ -11,6 +11,7 @@ from allauth.account.internal.flows import (
     phone_verification,
     reauthenticate_by_code,
     reauthentication,
+    session_merge,
     signup,
 )
 
@@ -28,5 +29,6 @@ __all__ = [
     "phone_verification",
     "reauthentication",
     "reauthenticate_by_code",
+    "session_merge",
     "signup",
 ]

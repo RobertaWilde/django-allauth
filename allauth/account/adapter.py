@@ -62,7 +62,30 @@ if TYPE_CHECKING:
     from django.contrib.auth.backends import BaseBackend
     from django.forms import BaseForm
 
-    from allauth.account.models import EmailAddress, EmailConfirmation, Login
+    from allauth.account.models import (
+        AnonymousSession,
+        EmailAddress,
+        EmailConfirmation,
+        Login,
+        LoginSession,
+    )
+
+
+_NON_MERGEABLE_SESSION_KEY_PREFIXES = (
+    "_auth_user",
+    "_messages",
+    "account_",
+    "allauth.",
+    "mfa_",
+    "socialaccount_",
+)
+
+
+def is_mergeable_session_key(key: str) -> bool:
+    """Return whether a session key may be carried across a login."""
+    return key not in {"_language"} and not key.startswith(
+        _NON_MERGEABLE_SESSION_KEY_PREFIXES
+    )
 
 
 class DefaultAccountAdapter(BaseAdapter):
@@ -547,6 +570,83 @@ class DefaultAccountAdapter(BaseAdapter):
             clear_login(request)
             return self.respond_user_inactive(request, user)
         return None
+
+    def get_anonymous_session_merge_entries(
+        self, request: HttpRequest, anonymous_session: AnonymousSession
+    ) -> list[dict[str, Any]]:
+        """Return the anonymous session ownership units to migrate.
+
+        Each entry is a mapping with a ``key`` and a ``value``. Additional
+        keys are preserved as metadata. Projects that keep shopping carts or
+        entitlements outside the session can override this method.
+        """
+        return [
+            {"key": key, "value": value}
+            for key, value in anonymous_session.data.items()
+            if is_mergeable_session_key(key)
+        ]
+
+    def get_login_session_merge_target(
+        self,
+        request: HttpRequest,
+        user: AbstractBaseUser,
+        login_session: LoginSession,
+        source_keys: set[str],
+    ) -> dict[str, Any]:
+        """Return the login-owned context used to detect conflicts.
+
+        Besides the persisted login session snapshot, context already present
+        in the authenticated request session is included. Source keys are
+        excluded because their current values still belong to the anonymous
+        session until resolution.
+        """
+        target = dict(login_session.data or {})
+        for key, value in request.session.items():
+            if key not in source_keys and is_mergeable_session_key(key):
+                target[key] = value
+        return target
+
+    def resolve_session_merge_conflict(
+        self,
+        request: HttpRequest,
+        user: AbstractBaseUser,
+        entry: dict[str, Any],
+        target_value: Any,
+    ) -> Any:
+        """Resolve one conflict.
+
+        Return ``login``/``target`` to keep the authenticated value,
+        ``anonymous``/``source`` to adopt the anonymous value, ``skip`` to keep
+        the target without adopting either value, or any other value to use it
+        as the resolved value.
+        """
+        return app_settings.ANONYMOUS_SESSION_CONFLICT_RESOLUTION
+
+    def migrate_anonymous_session_entries(
+        self,
+        request: HttpRequest,
+        user: AbstractBaseUser,
+        login_session: LoginSession,
+        entries: list[dict[str, Any]],
+    ) -> None:
+        """Migrate ownership of external data represented by ``entries``.
+
+        Entries have already been resolved by this point. For example, a
+        project can update cart or entitlement owner columns to ``user``
+        here. The call is made inside the merge transaction.
+        """
+        pass
+
+    def recalculate_session_permissions(
+        self,
+        request: HttpRequest,
+        user: AbstractBaseUser,
+        entries: list[dict[str, Any]],
+    ) -> None:
+        """Recalculate permission-derived state after the ownership move."""
+        for attr in ("_perm_cache", "_user_perm_cache", "_group_perm_cache"):
+            if hasattr(user, attr):
+                delattr(user, attr)
 
     def post_login(
         self,

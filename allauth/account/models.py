@@ -344,6 +344,147 @@ class Login:
             raise ValueError()
 
 
+class AnonymousSession(models.Model):
+    """A session that has not been associated with a user yet.
+
+    The record keeps a snapshot of the mergeable session context so that it
+    survives session rotation during login and can be audited afterwards.
+    """
+
+    class State(models.TextChoices):
+        PENDING = "pending", _("Pending")
+        MERGED = "merged", _("Merged")
+        EXPIRED = "expired", _("Expired")
+        FAILED = "failed", _("Failed")
+
+    session_key = models.CharField(
+        _("session key"), max_length=40, unique=True, editable=False
+    )
+    data = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+    last_seen_at = models.DateTimeField(default=timezone.now)
+    expires_at = models.DateTimeField(db_index=True)
+    state = models.CharField(
+        max_length=16, choices=State.choices, default=State.PENDING, db_index=True
+    )
+    login_session = models.ForeignKey(
+        "LoginSession",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="anonymous_sessions",
+    )
+    merged_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = _("anonymous session")
+        verbose_name_plural = _("anonymous sessions")
+        indexes = [
+            models.Index(fields=["state", "expires_at"]),
+        ]
+
+    def __str__(self) -> str:
+        return self.session_key
+
+    @property
+    def is_expired(self) -> bool:
+        return self.expires_at <= timezone.now()
+
+
+class LoginSession(models.Model):
+    """The authenticated target of one or more anonymous session merges."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name=_("user"),
+        on_delete=models.CASCADE,
+        related_name="login_sessions",
+    )
+    session_key = models.CharField(
+        _("session key"), max_length=40, unique=True, editable=False
+    )
+    data = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+    last_seen_at = models.DateTimeField(default=timezone.now)
+    merged_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = _("login session")
+        verbose_name_plural = _("login sessions")
+        indexes = [
+            models.Index(fields=["user", "last_seen_at"]),
+        ]
+
+    def __str__(self) -> str:
+        return self.session_key
+
+
+class SessionMigrationEntry(models.Model):
+    """One ownership unit migrated from an anonymous to a login session."""
+
+    class Status(models.TextChoices):
+        MIGRATED = "migrated", _("Migrated")
+        UNCHANGED = "unchanged", _("Unchanged")
+        CONFLICT = "conflict", _("Conflict")
+
+    anonymous_session = models.ForeignKey(
+        AnonymousSession, on_delete=models.CASCADE, related_name="migration_entries"
+    )
+    login_session = models.ForeignKey(
+        LoginSession, on_delete=models.CASCADE, related_name="migration_entries"
+    )
+    data_key = models.CharField(_("data key"), max_length=255)
+    source_value = models.JSONField(null=True, blank=True)
+    target_value = models.JSONField(null=True, blank=True)
+    resolved_value = models.JSONField(null=True, blank=True)
+    status = models.CharField(max_length=16, choices=Status.choices)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        verbose_name = _("session migration entry")
+        verbose_name_plural = _("session migration entries")
+        constraints = [
+            UniqueConstraint(
+                fields=["anonymous_session", "login_session", "data_key"],
+                name="account_unique_session_migration_entry",
+            )
+        ]
+        indexes = [
+            models.Index(fields=["login_session", "status"]),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.anonymous_session_id}:{self.data_key}"
+
+
+class SessionMergeConflict(models.Model):
+    """A migration entry whose anonymous and login values disagree."""
+
+    entry = models.OneToOneField(
+        SessionMigrationEntry, on_delete=models.CASCADE, related_name="conflict"
+    )
+    source_value = models.JSONField(null=True, blank=True)
+    target_value = models.JSONField(null=True, blank=True)
+    resolution = models.CharField(max_length=64)
+    resolved_value = models.JSONField(null=True, blank=True)
+    resolved_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        verbose_name = _("session merge conflict")
+        verbose_name_plural = _("session merge conflicts")
+
+    def __str__(self) -> str:
+        return f"{self.entry_id}:{self.resolution}"
+
+
+# Readable aliases for integrations that prefer the shorter record names.
+AnonymousSessionRecord = AnonymousSession
+LoginSessionRecord = LoginSession
+AuthenticatedSession = LoginSession
+MigrationEntry = SessionMigrationEntry
+ConflictItem = SessionMergeConflict
+
+
 def get_emailconfirmation_model() -> (
     type[EmailConfirmation] | type[EmailConfirmationHMAC]
 ):

@@ -8,6 +8,18 @@ Overall
   Specifies the adapter class to use, allowing you to alter certain
   default behaviour.
 
+``ACCOUNT_ANONYMOUS_SESSION_CONFLICT_RESOLUTION`` (default: ``"login"``)
+  Determines what happens when anonymous and login session context share a
+  key with different values. ``"login"`` keeps the authenticated value,
+  ``"anonymous"`` adopts the anonymous value, and ``"skip"`` records the
+  conflict without changing the login value. A custom adapter can override
+  ``resolve_session_merge_conflict()`` for per-entry decisions.
+
+``ACCOUNT_ANONYMOUS_SESSION_MERGE_ENABLED`` (default: ``True``)
+  Controls whether anonymous session context is carried over when a user
+  logs in. The migration and permission recalculation run in a single
+  transaction.
+
 ``ACCOUNT_FORMS``
   Used to override the builtin forms. Defaults to::
 

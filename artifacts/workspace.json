@@ -1,0 +1,17 @@
+{
+  "root": "/home/dev/feedback/uid68106",
+  "B": "/home/dev/feedback/uid68106",
+  "sha": "934152d59e2cc0d7947f1199b08f60b374681d3b",
+  "wslDistro": "Ubuntu-26.04",
+  "source": {
+    "owner": "pennersr",
+    "repo": "django-allauth",
+    "sha": "934152d59e2cc0d7947f1199b08f60b374681d3b"
+  },
+  "fork": {
+    "owner": "RobertaWilde",
+    "repo": "django-allauth",
+    "cloneUrl": "https://github.com/RobertaWilde/django-allauth.git"
+  },
+  "at": "2026-12-04T19:34:36.254Z"
+}

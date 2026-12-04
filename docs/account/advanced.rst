@@ -57,6 +57,46 @@ instances are created and populated with data
     can be passed to the method to make sure the generated username matches it.
 
 
+Merging Anonymous Sessions
+---------------------------
+
+When a user logs in, mergeable context from the anonymous session is moved
+to the authenticated session. The following records provide an audit trail:
+
+- ``AnonymousSession``: the source session snapshot.
+- ``LoginSession``: the authenticated target and its owning user.
+- ``SessionMigrationEntry``: one record per migrated key.
+- ``SessionMergeConflict``: a differing source/target value.
+
+The merge runs in one database transaction together with the login session
+key rotation. An expired anonymous session is marked as expired and skipped;
+multiple anonymous sessions can be merged into the same account; and a
+failure at any point rolls back entries, conflicts, ownership updates, and
+permission changes.
+
+The account adapter exposes the following extension points:
+
+- ``get_anonymous_session_merge_entries(request, anonymous_session)``:
+  Return an iterable of ``{"key": ..., "value": ...}`` mappings. The default
+  returns mergeable Django session keys.
+
+- ``get_login_session_merge_target(request, user, login_session, source_keys)``:
+  Return the authenticated context used for conflict detection.
+
+- ``resolve_session_merge_conflict(request, user, entry, target_value)``:
+  Return ``"login"``, ``"anonymous"``, ``"skip"``, or a custom resolved value.
+
+- ``migrate_anonymous_session_entries(request, user, login_session, entries)``:
+  Move ownership of external objects (for example carts or entitlements).
+  This runs inside the merge transaction.
+
+- ``recalculate_session_permissions(request, user, entries)``:
+  Invalidate or rebuild permission-derived state after the ownership move.
+
+Existing adapters remain compatible because all hooks have defaults on
+``DefaultAccountAdapter``.
+
+
 Invitations
 -----------
 

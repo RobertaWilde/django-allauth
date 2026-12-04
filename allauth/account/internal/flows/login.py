@@ -11,6 +11,10 @@ from allauth import app_settings as allauth_settings
 from allauth.account import app_settings
 from allauth.account.adapter import get_adapter
 from allauth.account.app_settings import LoginMethod
+from allauth.account.internal.flows.session_merge import (
+    capture_anonymous_session,
+    login_with_merge,
+)
 from allauth.account.internal.userkit import user_id_to_str
 from allauth.account.models import Login
 from allauth.account.signals import authentication_step_completed
@@ -137,7 +141,11 @@ def resume_login(request: HttpRequest, login: Login) -> HttpResponse:
             return response
         user = login.user
         assert user  # nosec
-        adapter.login(request, user)
+        captured = capture_anonymous_session(request)
+        if captured is not None:
+            login_with_merge(adapter, request, user, captured)
+        else:
+            adapter.login(request, user)
         hook_kwargs = _get_login_hook_kwargs(login)
         response = adapter.post_login(request, user, **hook_kwargs)
         if response:

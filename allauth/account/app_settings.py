@@ -477,6 +477,16 @@ class AppSettings:
         return self._setting("SESSION_REMEMBER", None)
 
     @property
+    def ANONYMOUS_SESSION_MERGE_ENABLED(self) -> bool:
+        """Whether anonymous session context is merged on login."""
+        return self._setting("ANONYMOUS_SESSION_MERGE_ENABLED", True)
+
+    @property
+    def ANONYMOUS_SESSION_CONFLICT_RESOLUTION(self) -> str:
+        """Default conflict policy: ``login``, ``anonymous``, or ``skip``."""
+        return self._setting("ANONYMOUS_SESSION_CONFLICT_RESOLUTION", "login")
+
+    @property
     def TEMPLATE_EXTENSION(self) -> str:
         """
         A string defining the template extension to use, defaults to `html`.
